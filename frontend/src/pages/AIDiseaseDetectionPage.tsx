@@ -759,31 +759,80 @@ export const AIDiseaseDetectionPage: React.FC<AIDiseaseDetectionPageProps> = ({ 
                       </p>
                     </div>
                     <span
-                      className={`text-xs font-mono font-bold px-2.5 py-1 rounded-lg ${
-                        displayPrediction.is_healthy ? 'bg-emerald-500/20 text-emerald-300' : 'bg-red-500/20 text-red-300'
+                      className={`text-xs font-mono font-bold px-2.5 py-1 rounded-lg whitespace-nowrap ${
+                        (displayPrediction.leaf_health_percent ?? displayPrediction.leafHealthPercent ?? (displayPrediction.is_healthy ? 95 : 50)) >= 75
+                          ? 'bg-emerald-500/20 text-emerald-300'
+                          : (displayPrediction.leaf_health_percent ?? displayPrediction.leafHealthPercent ?? 50) >= 45
+                          ? 'bg-amber-500/20 text-amber-300'
+                          : 'bg-red-500/20 text-red-300'
                       }`}
                     >
-                      {displayPrediction.confidencePercent !== undefined
-                        ? `${displayPrediction.confidencePercent.toFixed(1)}%`
-                        : `${Math.round(displayPrediction.confidence * 100)}%`}
+                      {displayPrediction.leaf_health_percent != null || displayPrediction.leafHealthPercent != null
+                        ? `${(displayPrediction.leaf_health_percent ?? displayPrediction.leafHealthPercent ?? 0).toFixed(1)}% Leaf Good`
+                        : `${Math.round(displayPrediction.confidence * 100)}% Conf`}
                     </span>
                   </div>
 
-                  {/* Confidence Bar */}
+                  {/* Leaf Health Score Bar ("How Good the Leaf Is") */}
+                  {(displayPrediction.leaf_health_percent != null || displayPrediction.leafHealthPercent != null) && (
+                    <div className="mt-3 space-y-1.5">
+                      <div className="flex justify-between text-[11px] font-mono">
+                        <span className="font-semibold text-white">Leaf Health Score (Goodness)</span>
+                        <span className="font-bold text-white">
+                          {(displayPrediction.leaf_health_percent ?? displayPrediction.leafHealthPercent ?? 0).toFixed(1)}%
+                        </span>
+                      </div>
+                      <div className="w-full bg-black/40 rounded-full h-2.5 overflow-hidden">
+                        <div
+                          className={`h-full transition-all ${
+                            (displayPrediction.leaf_health_percent ?? displayPrediction.leafHealthPercent ?? 0) >= 75
+                              ? 'bg-emerald-400'
+                              : (displayPrediction.leaf_health_percent ?? displayPrediction.leafHealthPercent ?? 0) >= 45
+                              ? 'bg-amber-400'
+                              : 'bg-red-500'
+                          }`}
+                          style={{
+                            width: `${Math.max(
+                              0,
+                              Math.min(100, displayPrediction.leaf_health_percent ?? displayPrediction.leafHealthPercent ?? 0)
+                            )}%`
+                          }}
+                        />
+                      </div>
+
+                      {/* Pixel Tissue Breakdown */}
+                      {displayPrediction.healthy_tissue_percent != null && (
+                        <div className="grid grid-cols-3 gap-1.5 pt-1 text-[10px] font-mono text-center">
+                          <div className="p-1.5 rounded bg-black/30 border border-emerald-500/20">
+                            <span className="text-emerald-300 block">Green Healthy</span>
+                            <span className="font-bold text-white">{displayPrediction.healthy_tissue_percent.toFixed(1)}%</span>
+                          </div>
+                          <div className="p-1.5 rounded bg-black/30 border border-amber-500/20">
+                            <span className="text-amber-300 block">Yellowing</span>
+                            <span className="font-bold text-white">{(displayPrediction.chlorosis_percent ?? 0).toFixed(1)}%</span>
+                          </div>
+                          <div className="p-1.5 rounded bg-black/30 border border-red-500/20">
+                            <span className="text-red-300 block">Brown/Spots</span>
+                            <span className="font-bold text-white">{(displayPrediction.necrosis_percent ?? 0).toFixed(1)}%</span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* AI Model Confidence Bar */}
                   <div className="mt-3 space-y-1">
                     <div className="flex justify-between text-[10px] font-mono opacity-80">
-                      <span>Model Confidence</span>
+                      <span>AI Diagnosis Confidence</span>
                       <span>
                         {displayPrediction.confidencePercent !== undefined
                           ? `${displayPrediction.confidencePercent}%`
                           : `${(displayPrediction.confidence * 100).toFixed(1)}%`}
                       </span>
                     </div>
-                    <div className="w-full bg-black/40 rounded-full h-2 overflow-hidden">
+                    <div className="w-full bg-black/40 rounded-full h-1.5 overflow-hidden">
                       <div
-                        className={`h-full ${
-                          displayPrediction.is_healthy ? 'bg-emerald-400' : 'bg-amber-400'
-                        }`}
+                        className="h-full bg-agri-lime"
                         style={{
                           width: `${
                             displayPrediction.confidencePercent !== undefined
@@ -870,10 +919,14 @@ export const AIDiseaseDetectionPage: React.FC<AIDiseaseDetectionPageProps> = ({ 
                 <div className="absolute top-1 right-1">
                   <span
                     className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
-                      scan.is_healthy ? 'bg-emerald-600 text-white' : 'bg-amber-600 text-white'
+                      (scan.leaf_health_percent ?? (scan.is_healthy ? 90 : 50)) >= 75
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-amber-600 text-white'
                     }`}
                   >
-                    {Math.round(scan.confidence * 100)}%
+                    {scan.leaf_health_percent != null
+                      ? `${Math.round(scan.leaf_health_percent)}% Good`
+                      : `${Math.round(scan.confidence * 100)}% Conf`}
                   </span>
                 </div>
               </div>

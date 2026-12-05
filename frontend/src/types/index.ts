@@ -49,6 +49,12 @@ export interface DiseasePrediction {
   symptoms: string;
   recommendations: string;
   is_healthy: boolean;
+  leaf_health_percent?: number | null;
+  leafHealthPercent?: number | null;
+  healthy_tissue_percent?: number | null;
+  chlorosis_percent?: number | null;
+  necrosis_percent?: number | null;
+  leaf_detected?: boolean;
   model_version: string;
   inference_mode: string;
   is_demo: boolean;
@@ -78,6 +84,10 @@ export interface DiseaseScanHistoryItem {
   confidence: number;
   severity: string;
   is_healthy: boolean;
+  leaf_health_percent?: number | null;
+  healthy_tissue_percent?: number | null;
+  chlorosis_percent?: number | null;
+  necrosis_percent?: number | null;
   inference_mode: string;
   is_demo: boolean;
   timestamp: string;
@@ -140,6 +150,7 @@ export interface OverviewSummary {
   total_scans: number;
   healthy_scans: number;
   diseased_scans: number;
+  avg_leaf_health_percent?: number | null;
   active_alerts_count: number;
   recent_alerts: Alert[];
   is_demo_mode: boolean;

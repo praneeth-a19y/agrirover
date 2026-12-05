@@ -139,6 +139,10 @@ function handleIncomingMessage(topic, messageBuffer) {
   try {
     switch (type) {
       case 'telemetry':
+        // Ignore single-metric sub-topics and mirrored status telemetry to avoid inserting partial/duplicate DB rows
+        if (parsed.subType === 'temperature' || parsed.subType === 'humidity' || parsed.subType === 'telemetry') {
+          return;
+        }
         handleTelemetryMessage(deviceId, payload);
         break;
 
@@ -158,7 +162,18 @@ function handleIncomingMessage(topic, messageBuffer) {
   }
 }
 
+const recentTelemetryFingerprints = new Map();
+
 function handleTelemetryMessage(deviceId, payload) {
+  // Deduplicate identical packets echoed across devices/{id}/telemetry and rover/sensors/data within 1.5s
+  const fingerprint = `${deviceId}|${payload.temperature ?? payload.temperature_c}|${payload.humidity ?? payload.humidity_percent}|${payload.soil_moisture_percent ?? payload.soil_moisture ?? payload.raw_moisture_adc}`;
+  const now = Date.now();
+  const prevTs = recentTelemetryFingerprints.get(fingerprint);
+  if (prevTs && now - prevTs < 1500) {
+    return;
+  }
+  recentTelemetryFingerprints.set(fingerprint, now);
+
   const telemetryData = {
     ...payload,
     deviceId: payload.deviceId || payload.device_id || deviceId,
@@ -168,6 +183,8 @@ function handleTelemetryMessage(deviceId, payload) {
   // Mark rover online upon receiving telemetry
   roverService.updateRoverStatus(deviceId, {
     is_online: true,
+    signal_rssi: payload.signal_rssi ?? payload.rssi ?? undefined,
+    battery_percent: payload.battery_percent ?? payload.battery ?? undefined,
     last_response: 'Telemetry received via MQTT',
   });
 }

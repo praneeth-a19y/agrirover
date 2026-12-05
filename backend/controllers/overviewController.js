@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const db = require('../config/db');
 const roverService = require('../services/roverService');
 const telemetryService = require('../services/telemetryService');
@@ -15,8 +17,17 @@ function getOverview(req, res, next) {
     const totalScans = db.prepare('SELECT COUNT(*) as count FROM disease_scans WHERE is_demo = 0').get().count;
     const healthyScans = db.prepare('SELECT COUNT(*) as count FROM disease_scans WHERE is_healthy = 1 AND is_demo = 0').get().count;
     const diseasedScans = totalScans - healthyScans;
+    const avgHealthRow = db.prepare('SELECT AVG(leaf_health_percent) as avg_health FROM disease_scans WHERE is_demo = 0 AND leaf_health_percent IS NOT NULL').get();
+    const avgLeafHealthPercent = avgHealthRow?.avg_health != null ? Math.round(avgHealthRow.avg_health * 10) / 10 : null;
 
     const latestScan = db.prepare('SELECT * FROM disease_scans WHERE is_demo = 0 ORDER BY timestamp DESC LIMIT 1').get() || null;
+    let effectiveLatestUrl = latestScan?.image_url || null;
+    if (latestScan?.image_base64 && latestScan.image_url && latestScan.image_url.startsWith('/static/uploads/')) {
+      const localFile = path.resolve(__dirname, '..', latestScan.image_url.replace(/^\//, ''));
+      if (!fs.existsSync(localFile)) {
+        effectiveLatestUrl = latestScan.image_base64;
+      }
+    }
     const recentAlerts = alertService.getAlerts({ limit: 10 });
     const activeAlertsCount = db.prepare('SELECT COUNT(*) as count FROM alerts WHERE acknowledged = 0').get().count;
 
@@ -34,6 +45,7 @@ function getOverview(req, res, next) {
       latest_scan: latestScan
         ? {
             ...latestScan,
+            image_url: effectiveLatestUrl,
             is_healthy: Boolean(latestScan.is_healthy),
             is_demo: Boolean(latestScan.is_demo),
           }
@@ -41,6 +53,7 @@ function getOverview(req, res, next) {
       total_scans: totalScans,
       healthy_scans: healthyScans,
       diseased_scans: diseasedScans,
+      avg_leaf_health_percent: avgLeafHealthPercent,
       active_alerts_count: activeAlertsCount,
       recent_alerts: recentAlerts,
       is_demo_mode: isDemoMode,

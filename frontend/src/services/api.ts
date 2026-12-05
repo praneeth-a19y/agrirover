@@ -57,6 +57,7 @@ export const api = {
       count: number;
       temperature: { min: number | null; max: number | null; avg: number | null };
       humidity: { min: number | null; max: number | null; avg: number | null };
+      soil_moisture: { min: number | null; max: number | null; avg: number | null };
     }>(`/telemetry/stats?range=${range}${plotId ? `&plot_id=${plotId}` : ''}`),
   ingestTelemetry: (payload: Partial<Telemetry>) =>
     request<Telemetry>('/telemetry', {

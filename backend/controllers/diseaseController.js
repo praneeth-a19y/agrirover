@@ -4,10 +4,11 @@ function predict(req, res, next) {
   try {
     const file = req.file;
     const metadata = {
-      device_id: req.body.device_id || 'rover-001',
+      device_id: req.body.device_id || 'agrirover-01',
       farm_id: req.body.farm_id || 'farm-001',
       plot_id: req.body.plot_id || 'plot-001',
       row_id: req.body.row_id || 'Row-A',
+      crop_hint: req.body.crop_hint || '',
       is_demo: req.body.is_demo === 'true' || req.body.is_demo === true,
       source: req.body.source || 'web_upload',
     };

@@ -16,7 +16,7 @@ function processAndSaveTelemetry(payload) {
   let humPercent = payload.humidity ?? payload.humidity_percent ?? null;
   let rawMoistureAdc = payload.rawMoistureAdc ?? payload.raw_moisture_adc ?? null;
   let rawPhVoltage = payload.rawPhVoltage ?? payload.raw_ph_voltage ?? null;
-  let soilMoisture = payload.soilMoisture ?? payload.soil_moisture_percent ?? null;
+  let soilMoisture = payload.soilMoisture ?? payload.soil_moisture_percent ?? payload.soil_moisture ?? null;
   let soilPh = payload.soilPh ?? payload.soil_ph ?? null;
 
   // Calibrate raw readings if calibrated values not explicitly provided
@@ -153,9 +153,13 @@ function getTelemetryStats(options = {}) {
       MIN(humidity_percent) as min_hum,
       MAX(humidity_percent) as max_hum,
       AVG(humidity_percent) as avg_hum,
+      MIN(soil_moisture_percent) as min_moist,
+      MAX(soil_moisture_percent) as max_moist,
+      AVG(soil_moisture_percent) as avg_moist,
       COUNT(*) as count
     FROM telemetry
-    WHERE is_simulated = 0 AND temperature_c IS NOT NULL
+    WHERE is_simulated = 0
+      AND (temperature_c IS NOT NULL OR humidity_percent IS NOT NULL OR soil_moisture_percent IS NOT NULL)
   `;
   const params = [];
   if (plotId) {
@@ -174,8 +178,8 @@ function getTelemetryStats(options = {}) {
   let stats = db.prepare(query).get(...params);
   if (!stats || stats.count === 0) {
     const fallbackQuery = plotId
-      ? 'SELECT MIN(temperature_c) as min_temp, MAX(temperature_c) as max_temp, AVG(temperature_c) as avg_temp, MIN(humidity_percent) as min_hum, MAX(humidity_percent) as max_hum, AVG(humidity_percent) as avg_hum, COUNT(*) as count FROM telemetry WHERE is_simulated = 0 AND temperature_c IS NOT NULL AND plot_id = ?'
-      : 'SELECT MIN(temperature_c) as min_temp, MAX(temperature_c) as max_temp, AVG(temperature_c) as avg_temp, MIN(humidity_percent) as min_hum, MAX(humidity_percent) as max_hum, AVG(humidity_percent) as avg_hum, COUNT(*) as count FROM telemetry WHERE is_simulated = 0 AND temperature_c IS NOT NULL';
+      ? 'SELECT MIN(temperature_c) as min_temp, MAX(temperature_c) as max_temp, AVG(temperature_c) as avg_temp, MIN(humidity_percent) as min_hum, MAX(humidity_percent) as max_hum, AVG(humidity_percent) as avg_hum, MIN(soil_moisture_percent) as min_moist, MAX(soil_moisture_percent) as max_moist, AVG(soil_moisture_percent) as avg_moist, COUNT(*) as count FROM telemetry WHERE is_simulated = 0 AND (temperature_c IS NOT NULL OR humidity_percent IS NOT NULL OR soil_moisture_percent IS NOT NULL) AND plot_id = ?'
+      : 'SELECT MIN(temperature_c) as min_temp, MAX(temperature_c) as max_temp, AVG(temperature_c) as avg_temp, MIN(humidity_percent) as min_hum, MAX(humidity_percent) as max_hum, AVG(humidity_percent) as avg_hum, MIN(soil_moisture_percent) as min_moist, MAX(soil_moisture_percent) as max_moist, AVG(soil_moisture_percent) as avg_moist, COUNT(*) as count FROM telemetry WHERE is_simulated = 0 AND (temperature_c IS NOT NULL OR humidity_percent IS NOT NULL OR soil_moisture_percent IS NOT NULL)';
     const fallbackParams = plotId ? [plotId] : [];
     stats = db.prepare(fallbackQuery).get(...fallbackParams);
   }
@@ -192,6 +196,11 @@ function getTelemetryStats(options = {}) {
       min: stats?.min_hum != null ? Math.round(stats.min_hum * 10) / 10 : null,
       max: stats?.max_hum != null ? Math.round(stats.max_hum * 10) / 10 : null,
       avg: stats?.avg_hum != null ? Math.round(stats.avg_hum * 10) / 10 : null,
+    },
+    soil_moisture: {
+      min: stats?.min_moist != null ? Math.round(stats.min_moist * 10) / 10 : null,
+      max: stats?.max_moist != null ? Math.round(stats.max_moist * 10) / 10 : null,
+      avg: stats?.avg_moist != null ? Math.round(stats.avg_moist * 10) / 10 : null,
     },
   };
 }

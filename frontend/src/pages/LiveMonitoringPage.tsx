@@ -28,6 +28,7 @@ interface LiveMonitoringPageProps {
 
 export const LiveMonitoringPage: React.FC<LiveMonitoringPageProps> = ({
   latestTelemetry,
+  onOpenCalibration,
   onRefresh,
 }) => {
   const [history, setHistory] = useState<Telemetry[]>([]);
@@ -35,10 +36,12 @@ export const LiveMonitoringPage: React.FC<LiveMonitoringPageProps> = ({
   const [stats, setStats] = useState<{
     temperature: { min: number | null; max: number | null; avg: number | null };
     humidity: { min: number | null; max: number | null; avg: number | null };
+    soil_moisture: { min: number | null; max: number | null; avg: number | null };
     count: number;
   }>({
     temperature: { min: null, max: null, avg: null },
     humidity: { min: null, max: null, avg: null },
+    soil_moisture: { min: null, max: null, avg: null },
     count: 0,
   });
 
@@ -83,15 +86,30 @@ export const LiveMonitoringPage: React.FC<LiveMonitoringPageProps> = ({
 
   // Format real chart data points
   const chartData = history
-    .filter((t) => t.temperature_c !== null || t.humidity_percent !== null)
+    .filter((t) => t.temperature_c !== null || t.humidity_percent !== null || t.soil_moisture_percent !== null)
     .map((t) => ({
       time: new Date(t.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       date: new Date(t.timestamp).toLocaleDateString([], { month: 'short', day: 'numeric' }),
-      temperature: t.temperature_c !== null ? Number(t.temperature_c.toFixed(1)) : null,
-      humidity: t.humidity_percent !== null ? Number(t.humidity_percent.toFixed(1)) : null,
+      temperature: t.temperature_c !== null && t.temperature_c !== undefined ? Number(t.temperature_c.toFixed(1)) : null,
+      humidity: t.humidity_percent !== null && t.humidity_percent !== undefined ? Number(t.humidity_percent.toFixed(1)) : null,
+      soilMoisture: t.soil_moisture_percent !== null && t.soil_moisture_percent !== undefined ? Number(t.soil_moisture_percent.toFixed(1)) : null,
     }));
 
-  const hasData = latestTelemetry && (latestTelemetry.temperature_c !== null || latestTelemetry.humidity_percent !== null);
+  const hasData =
+    latestTelemetry &&
+    (latestTelemetry.temperature_c !== null ||
+      latestTelemetry.humidity_percent !== null ||
+      latestTelemetry.soil_moisture_percent !== null);
+
+  const soilValue = latestTelemetry?.soil_moisture_percent;
+  const soilStatus =
+    soilValue === null || soilValue === undefined
+      ? null
+      : soilValue < 25
+      ? { label: 'DRY SOIL — IRRIGATE', color: 'bg-red-500/20 text-red-300 border-red-500/40' }
+      : soilValue > 75
+      ? { label: 'SATURATED / WET', color: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40' }
+      : { label: 'OPTIMAL MOISTURE', color: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' };
 
   return (
     <div className="space-y-6">
@@ -105,10 +123,10 @@ export const LiveMonitoringPage: React.FC<LiveMonitoringPageProps> = ({
             </span>
           </div>
           <h2 className="text-xl font-bold text-agri-offwhite tracking-tight mt-1">
-            DHT22 Temperature & Humidity Environmental Monitoring
+            Temperature, Humidity & Soil Moisture Monitoring
           </h2>
           <p className="text-xs text-agri-muted">
-            Direct real-time readings received from ESP32 GPIO 4 over EMQX Cloud MQTT TLS and Render backend.
+            Direct real-time readings from ESP32 DHT (GPIO 27) & Capacitive Soil Moisture (GPIO 32) over EMQX Cloud MQTT TLS.
           </p>
         </div>
 
@@ -167,7 +185,7 @@ export const LiveMonitoringPage: React.FC<LiveMonitoringPageProps> = ({
             <div>
               <span className="font-bold text-amber-300 block">Waiting for hardware sensor telemetry...</span>
               <span className="text-amber-200/80">
-                Flash your Main ESP32 with the provided firmware. When powered on and connected to Wi-Fi, DHT22 readings will automatically stream into this dashboard.
+                Flash your Main ESP32 with the provided firmware. When powered on and connected to Wi-Fi, DHT (GPIO 27) and Soil Moisture (GPIO 32) readings will stream here automatically.
               </span>
             </div>
           </div>
@@ -177,8 +195,8 @@ export const LiveMonitoringPage: React.FC<LiveMonitoringPageProps> = ({
         </div>
       )}
 
-      {/* TWO PRIMARY HARDWARE SENSOR CARDS ONLY */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {/* THREE PRIMARY HARDWARE SENSOR CARDS */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* CARD 1: TEMPERATURE (°C) */}
         <div className="agri-card p-6 rounded-2xl space-y-5 flex flex-col justify-between">
           <div className="space-y-4">
@@ -189,7 +207,7 @@ export const LiveMonitoringPage: React.FC<LiveMonitoringPageProps> = ({
                 </div>
                 <div>
                   <h3 className="text-lg font-bold text-agri-offwhite">Ambient Temperature</h3>
-                  <p className="text-xs text-agri-muted">DHT22 Digital Temperature Sensor (GPIO 4)</p>
+                  <p className="text-xs text-agri-muted">DHT Digital Sensor (GPIO 27)</p>
                 </div>
               </div>
 
@@ -303,7 +321,7 @@ export const LiveMonitoringPage: React.FC<LiveMonitoringPageProps> = ({
                 </div>
                 <div>
                   <h3 className="text-lg font-bold text-agri-offwhite">Relative Humidity</h3>
-                  <p className="text-xs text-agri-muted">DHT22 Digital Humidity Sensor (GPIO 4)</p>
+                  <p className="text-xs text-agri-muted">DHT Digital Sensor (GPIO 27)</p>
                 </div>
               </div>
 
@@ -401,6 +419,132 @@ export const LiveMonitoringPage: React.FC<LiveMonitoringPageProps> = ({
               ) : (
                 <div className="h-full flex items-center justify-center border border-dashed border-agri-border/60 rounded-xl bg-agri-darkest/40 text-xs text-agri-muted">
                   No historical humidity readings recorded in this time range.
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* CARD 3: SOIL MOISTURE (%) */}
+        <div className="agri-card p-6 rounded-2xl space-y-5 flex flex-col justify-between">
+          <div className="space-y-4">
+            <div className="flex items-start justify-between border-b border-agri-border/40 pb-3">
+              <div className="flex items-center gap-3">
+                <div className="p-3 rounded-2xl bg-blue-500/20 text-blue-400 border border-blue-500/30">
+                  <Droplets className="w-6 h-6" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-agri-offwhite">Soil Moisture</h3>
+                  <p className="text-xs text-agri-muted">Capacitive Sensor AO (GPIO 32)</p>
+                </div>
+              </div>
+
+              <span
+                className={`text-xs font-mono font-bold px-2.5 py-1 rounded-full border ${
+                  soilStatus ? soilStatus.color : 'bg-agri-card text-agri-muted border-agri-border'
+                }`}
+              >
+                {soilStatus ? soilStatus.label : 'WAITING FOR DATA'}
+              </span>
+            </div>
+
+            {/* Current Reading Hero */}
+            <div className="flex items-baseline justify-between pt-1">
+              <div>
+                <span className="text-xs uppercase font-mono text-agri-muted tracking-wider block">Current Saturation</span>
+                <div className="text-4xl font-extrabold font-mono text-agri-offwhite mt-1">
+                  {soilValue !== null && soilValue !== undefined
+                    ? `${soilValue.toFixed(1)}%`
+                    : '-- %'}
+                </div>
+              </div>
+
+              <div className="text-right text-xs font-mono text-agri-muted space-y-1">
+                <div>
+                  Raw ADC:{' '}
+                  <span className="text-blue-400 font-bold">
+                    {latestTelemetry?.raw_moisture_adc ?? '--'}
+                  </span>
+                </div>
+                <button
+                  onClick={onOpenCalibration}
+                  className="text-[10px] text-agri-lime hover:underline block ml-auto"
+                >
+                  Calibrate Dry/Wet
+                </button>
+              </div>
+            </div>
+
+            {/* Summary Statistics Pills (Min, Max, Avg) */}
+            <div className="grid grid-cols-3 gap-2.5 pt-2">
+              <div className="p-3 rounded-xl bg-agri-darkest/80 border border-agri-border/60 text-center">
+                <span className="text-[10px] text-agri-muted uppercase font-mono block">Minimum</span>
+                <span className="text-sm font-bold font-mono text-amber-400">
+                  {stats.soil_moisture?.min !== null && stats.soil_moisture?.min !== undefined
+                    ? `${stats.soil_moisture.min}%`
+                    : '--'}
+                </span>
+              </div>
+
+              <div className="p-3 rounded-xl bg-agri-darkest/80 border border-agri-border/60 text-center">
+                <span className="text-[10px] text-agri-muted uppercase font-mono block">Average</span>
+                <span className="text-sm font-bold font-mono text-blue-300">
+                  {stats.soil_moisture?.avg !== null && stats.soil_moisture?.avg !== undefined
+                    ? `${stats.soil_moisture.avg}%`
+                    : '--'}
+                </span>
+              </div>
+
+              <div className="p-3 rounded-xl bg-agri-darkest/80 border border-agri-border/60 text-center">
+                <span className="text-[10px] text-agri-muted uppercase font-mono block">Maximum</span>
+                <span className="text-sm font-bold font-mono text-cyan-400">
+                  {stats.soil_moisture?.max !== null && stats.soil_moisture?.max !== undefined
+                    ? `${stats.soil_moisture.max}%`
+                    : '--'}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Historical Soil Moisture Chart */}
+          <div className="space-y-2 pt-3 border-t border-agri-border/40">
+            <div className="flex items-center justify-between text-xs text-agri-muted">
+              <span className="font-semibold text-agri-offwhite flex items-center gap-1.5">
+                <TrendingUp className="w-3.5 h-3.5 text-blue-400" />
+                <span>Historical Soil Moisture ({selectedRange.toUpperCase()})</span>
+              </span>
+              <span className="font-mono text-[10px] text-agri-muted">
+                {chartData.filter((d) => d.soilMoisture !== null).length} Readings Logged
+              </span>
+            </div>
+
+            <div className="h-44 w-full">
+              {chartData.some((d) => d.soilMoisture !== null) ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="soilGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#3B82F6" stopOpacity={0.4} />
+                        <stop offset="95%" stopColor="#3B82F6" stopOpacity={0.0} />
+                      </linearGradient>
+                    </defs>
+                    <XAxis dataKey="time" stroke="#8E9E94" fontSize={10} tickLine={false} />
+                    <YAxis stroke="#8E9E94" fontSize={10} domain={[0, 100]} tickLine={false} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#0F291E',
+                        border: '1px solid #275E47',
+                        borderRadius: '10px',
+                        fontSize: '11px',
+                        color: '#fff',
+                      }}
+                    />
+                    <Area type="monotone" dataKey="soilMoisture" stroke="#3B82F6" strokeWidth={2.5} fill="url(#soilGradient)" />
+                  </AreaChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="h-full flex items-center justify-center border border-dashed border-agri-border/60 rounded-xl bg-agri-darkest/40 text-xs text-agri-muted">
+                  No soil moisture readings recorded in this time range.
                 </div>
               )}
             </div>

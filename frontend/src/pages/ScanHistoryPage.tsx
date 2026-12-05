@@ -169,8 +169,10 @@ export const ScanHistoryPage: React.FC = () => {
                   {scan.is_healthy ? 'HEALTHY' : 'DISEASED'}
                 </span>
               </div>
-              <div className="absolute bottom-2 left-2 text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/60 text-agri-offwhite">
-                {Math.round(scan.confidence * 100)}% Conf
+              <div className="absolute bottom-2 left-2 text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/70 text-agri-offwhite">
+                {scan.leaf_health_percent != null
+                  ? `${Math.round(scan.leaf_health_percent)}% Good | ${Math.round(scan.confidence * 100)}% Conf`
+                  : `${Math.round(scan.confidence * 100)}% Conf`}
               </div>
             </div>
 
@@ -235,6 +237,11 @@ export const ScanHistoryPage: React.FC = () => {
                 className="w-full h-full object-contain"
               />
               <div className="absolute top-3 right-3 flex gap-2">
+                {activeScanDetail.leafHealthPercent != null && (
+                  <span className="px-3 py-1 rounded-full text-xs font-mono font-bold bg-black/70 text-emerald-300 border border-emerald-500/40">
+                    {activeScanDetail.leafHealthPercent.toFixed(1)}% Leaf Good
+                  </span>
+                )}
                 <span className="px-3 py-1 rounded-full text-xs font-mono font-bold bg-black/70 text-agri-lime border border-agri-lime/40">
                   {(activeScanDetail.confidence * 100).toFixed(1)}% Confidence
                 </span>

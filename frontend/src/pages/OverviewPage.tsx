@@ -50,6 +50,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
     total_scans,
     healthy_scans,
     diseased_scans,
+    avg_leaf_health_percent,
     active_alerts_count,
     recent_alerts,
     is_demo_mode,
@@ -59,12 +60,17 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
   const isRoverOnline = rover_status.is_online && !rover_status.is_stale;
 
   // Real telemetry trend data points from latest telemetry
-  const miniChartData = latest_telemetry && (latest_telemetry.temperature_c !== null || latest_telemetry.humidity_percent !== null)
+  const miniChartData = latest_telemetry && (
+    latest_telemetry.temperature_c !== null ||
+    latest_telemetry.humidity_percent !== null ||
+    latest_telemetry.soil_moisture_percent !== null
+  )
     ? [
         {
           time: new Date(latest_telemetry.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           temp: latest_telemetry.temperature_c,
           hum: latest_telemetry.humidity_percent,
+          moisture: latest_telemetry.soil_moisture_percent,
         }
       ]
     : [];
@@ -180,7 +186,11 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
               {total_scans > 0 ? `${total_scans}` : '0'}
             </span>
             <span className="text-xs text-agri-muted">
-              {total_scans > 0 ? `(${Math.round((healthy_scans / total_scans) * 100)}% Healthy)` : 'No Scans Yet'}
+              {total_scans > 0
+                ? avg_leaf_health_percent != null
+                  ? `(${avg_leaf_health_percent}% Avg Leaf Health)`
+                  : `(${Math.round((healthy_scans / total_scans) * 100)}% Healthy)`
+                : 'No Scans Yet'}
             </span>
           </div>
           <div className="mt-3 flex items-center justify-between text-[11px] text-agri-offwhite/70 pt-2 border-t border-agri-border/40">
@@ -255,16 +265,16 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
               </div>
             </div>
 
-            {/* Two Physical Connected Sensors (DHT22 on ESP32 GPIO 4) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* Three Physical Connected Sensors (DHT on GPIO 27 & Soil Moisture on GPIO 32) */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               {/* Temperature */}
               <div className="p-4 rounded-xl bg-agri-darkest/70 border border-agri-border/60 space-y-2">
                 <div className="flex items-center justify-between text-xs text-agri-muted">
                   <span className="flex items-center gap-1.5 font-semibold text-agri-offwhite">
-                    <Thermometer className="w-4 h-4 text-amber-400" /> Canopy Temperature
+                    <Thermometer className="w-4 h-4 text-amber-400" /> Temperature
                   </span>
                   <span className="text-[10px] text-amber-400 font-mono font-bold px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/20">
-                    DHT22 GPIO 4
+                    GPIO 27
                   </span>
                 </div>
                 <div className="text-3xl font-extrabold font-mono text-agri-offwhite">
@@ -274,8 +284,8 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                 </div>
                 <div className="text-[11px] text-agri-muted">
                   {latest_telemetry?.temperature_c !== null && latest_telemetry?.temperature_c !== undefined
-                    ? 'Actual reading received via EMQX MQTT'
-                    : 'Waiting for hardware sensor data...'}
+                    ? 'Actual reading via EMQX MQTT'
+                    : 'Waiting for sensor data...'}
                 </div>
               </div>
 
@@ -283,10 +293,10 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
               <div className="p-4 rounded-xl bg-agri-darkest/70 border border-agri-border/60 space-y-2">
                 <div className="flex items-center justify-between text-xs text-agri-muted">
                   <span className="flex items-center gap-1.5 font-semibold text-agri-offwhite">
-                    <Droplets className="w-4 h-4 text-emerald-400" /> Relative Humidity
+                    <Droplets className="w-4 h-4 text-emerald-400" /> Humidity
                   </span>
                   <span className="text-[10px] text-emerald-400 font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20">
-                    DHT22 GPIO 4
+                    GPIO 27
                   </span>
                 </div>
                 <div className="text-3xl font-extrabold font-mono text-agri-offwhite">
@@ -296,8 +306,30 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                 </div>
                 <div className="text-[11px] text-agri-muted">
                   {latest_telemetry?.humidity_percent !== null && latest_telemetry?.humidity_percent !== undefined
-                    ? 'Actual reading received via EMQX MQTT'
-                    : 'Waiting for hardware sensor data...'}
+                    ? 'Actual reading via EMQX MQTT'
+                    : 'Waiting for sensor data...'}
+                </div>
+              </div>
+
+              {/* Soil Moisture */}
+              <div className="p-4 rounded-xl bg-agri-darkest/70 border border-agri-border/60 space-y-2">
+                <div className="flex items-center justify-between text-xs text-agri-muted">
+                  <span className="flex items-center gap-1.5 font-semibold text-agri-offwhite">
+                    <Gauge className="w-4 h-4 text-blue-400" /> Soil Moisture
+                  </span>
+                  <span className="text-[10px] text-blue-400 font-mono font-bold px-2 py-0.5 rounded bg-blue-500/10 border border-blue-500/20">
+                    GPIO 32
+                  </span>
+                </div>
+                <div className="text-3xl font-extrabold font-mono text-agri-offwhite">
+                  {latest_telemetry?.soil_moisture_percent !== null && latest_telemetry?.soil_moisture_percent !== undefined
+                    ? `${latest_telemetry.soil_moisture_percent.toFixed(1)}%`
+                    : '-- %'}
+                </div>
+                <div className="text-[11px] text-agri-muted">
+                  {latest_telemetry?.soil_moisture_percent !== null && latest_telemetry?.soil_moisture_percent !== undefined
+                    ? `ADC: ${latest_telemetry.raw_moisture_adc ?? '--'} | Live Moisture`
+                    : 'Waiting for soil sensor...'}
                 </div>
               </div>
             </div>
@@ -306,15 +338,19 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
             <div className="pt-2">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-semibold uppercase tracking-wider text-agri-muted">
-                  24-Hour Diurnal Progression
+                  Live Sensor Snapshot
                 </span>
-                <span className="text-[11px] text-agri-muted">Temperature (°C) & Moisture (%)</span>
+                <span className="text-[11px] text-agri-muted">Temperature (°C), Humidity (%) & Soil Moisture (%)</span>
               </div>
               <div className="h-44 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={miniChartData} margin={{ top: 5, right: 10, left: -25, bottom: 0 }}>
                     <defs>
                       <linearGradient id="moistGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#3B82F6" stopOpacity={0.4} />
+                        <stop offset="95%" stopColor="#3B82F6" stopOpacity={0.0} />
+                      </linearGradient>
+                      <linearGradient id="humGrad" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor="#10B981" stopOpacity={0.4} />
                         <stop offset="95%" stopColor="#10B981" stopOpacity={0.0} />
                       </linearGradient>
@@ -336,11 +372,20 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                     <Area
                       type="monotone"
                       dataKey="moisture"
-                      name="Moisture (%)"
-                      stroke="#10B981"
+                      name="Soil Moisture (%)"
+                      stroke="#3B82F6"
                       strokeWidth={2}
                       fillOpacity={1}
                       fill="url(#moistGrad)"
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="hum"
+                      name="Humidity (%)"
+                      stroke="#10B981"
+                      strokeWidth={2}
+                      fillOpacity={1}
+                      fill="url(#humGrad)"
                     />
                     <Area
                       type="monotone"
@@ -396,16 +441,26 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-sm font-bold text-agri-offwhite">
-                      {latest_scan.predicted_class}
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-sm font-bold text-agri-offwhite truncate">
+                      {latest_scan.predicted_class.replace(/___/g, ' - ').replace(/_/g, ' ')}
                     </h4>
-                    <span className="font-mono text-xs font-bold text-agri-lime">
-                      {Math.round(latest_scan.confidence * 100)}% Conf.
+                    <span
+                      className={`font-mono text-xs font-bold whitespace-nowrap ${
+                        (latest_scan.leaf_health_percent ?? (latest_scan.is_healthy ? 95 : 50)) >= 75
+                          ? 'text-emerald-400'
+                          : (latest_scan.leaf_health_percent ?? 50) >= 45
+                          ? 'text-amber-400'
+                          : 'text-red-400'
+                      }`}
+                    >
+                      {latest_scan.leaf_health_percent != null
+                        ? `${latest_scan.leaf_health_percent.toFixed(1)}% Good`
+                        : `${Math.round(latest_scan.confidence * 100)}% Conf.`}
                     </span>
                   </div>
                   <p className="text-[11px] text-agri-muted mt-0.5">
-                    Plot: {latest_scan.plot_id || 'Plot 1'} | Timestamp: {new Date(latest_scan.timestamp).toLocaleTimeString()}
+                    Plot: {latest_scan.plot_id || 'Plot 1'} | AI Conf: {Math.round(latest_scan.confidence * 100)}% | {new Date(latest_scan.timestamp).toLocaleTimeString()}
                   </p>
                 </div>
 

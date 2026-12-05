@@ -167,6 +167,10 @@ function initDatabase() {
       symptoms TEXT,
       recommendations TEXT,
       is_healthy BOOLEAN DEFAULT 0,
+      leaf_health_percent FLOAT,
+      healthy_tissue_percent FLOAT,
+      chlorosis_percent FLOAT,
+      necrosis_percent FLOAT,
       inference_mode VARCHAR(50) DEFAULT 'heuristic',
       model_version VARCHAR(50) DEFAULT 'PlantVillage-MobileNetV2-v1',
       is_demo BOOLEAN DEFAULT 0,
@@ -178,6 +182,18 @@ function initDatabase() {
     db.exec(`ALTER TABLE disease_scans ADD COLUMN image_base64 TEXT;`);
   } catch {
     // Column already exists
+  }
+  for (const colDef of [
+    'leaf_health_percent FLOAT',
+    'healthy_tissue_percent FLOAT',
+    'chlorosis_percent FLOAT',
+    'necrosis_percent FLOAT',
+  ]) {
+    try {
+      db.exec(`ALTER TABLE disease_scans ADD COLUMN ${colDef};`);
+    } catch {
+      // Column already exists
+    }
   }
 
   // 10. System Settings
@@ -247,12 +263,12 @@ function seedInitialData() {
     db.prepare(`
       INSERT INTO sensor_calibration (sensor_type, dry_adc, wet_adc, ph4_voltage, ph7_voltage, notes)
       VALUES (?, ?, ?, ?, ?, ?)
-    `).run('capacitive_moisture', 3200.0, 1400.0, 2.50, 2.00, 'Two-point calibration for capacitive V1.2 probe');
+    `).run('capacitive_moisture', 3500.0, 1200.0, 2.50, 2.00, 'Two-point calibration for capacitive moisture probe');
 
     db.prepare(`
       INSERT INTO sensor_calibration (sensor_type, dry_adc, wet_adc, ph4_voltage, ph7_voltage, notes)
       VALUES (?, ?, ?, ?, ?, ?)
-    `).run('analog_ph', 3200.0, 1400.0, 2.50, 2.00, 'Standard buffer calibration (pH 4.01 & pH 6.86)');
+    `).run('analog_ph', 3500.0, 1200.0, 2.50, 2.00, 'Standard buffer calibration (pH 4.01 & pH 6.86)');
   }
 
   // Seed Alert Config

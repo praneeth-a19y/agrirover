@@ -31,7 +31,7 @@ function getTimeseries(req, res, next) {
 function getDiseaseDistribution(req, res, next) {
   try {
     const { plot_id } = req.query;
-    let query = 'SELECT predicted_class, is_healthy, COUNT(*) as count FROM disease_scans WHERE is_demo = 0';
+    let query = 'SELECT predicted_class, is_healthy, COUNT(*) as count, AVG(leaf_health_percent) as avg_health FROM disease_scans WHERE is_demo = 0';
     const params = [];
     if (plot_id) {
       query += ' AND plot_id = ?';
@@ -44,6 +44,8 @@ function getDiseaseDistribution(req, res, next) {
     let total = 0;
     let healthyCount = 0;
     let diseasedCount = 0;
+    let weightedHealthSum = 0;
+    let healthCountWithScore = 0;
 
     const breakdown = rows.map((r) => {
       total += r.count;
@@ -52,19 +54,25 @@ function getDiseaseDistribution(req, res, next) {
       } else {
         diseasedCount += r.count;
       }
+      if (r.avg_health !== null && r.avg_health !== undefined) {
+        weightedHealthSum += r.avg_health * r.count;
+        healthCountWithScore += r.count;
+      }
       return {
         name: r.predicted_class.replace(/___/g, ' - ').replace(/_/g, ' '),
         count: r.count,
       };
     });
 
-    const healthRate = total > 0 ? (healthyCount / total) * 100.0 : 100.0;
+    const healthRate = total > 0 ? Math.round(((healthyCount / total) * 100.0) * 10) / 10 : null;
+    const avgLeafHealth = healthCountWithScore > 0 ? Math.round((weightedHealthSum / healthCountWithScore) * 10) / 10 : healthRate;
 
     res.json({
       total_scans: total,
       healthy_count: healthyCount,
       diseased_count: diseasedCount,
-      health_rate_percent: Math.round(healthRate * 10) / 10,
+      health_rate_percent: healthRate,
+      avg_leaf_health_percent: avgLeafHealth,
       breakdown,
     });
   } catch (err) {
@@ -89,9 +97,9 @@ function exportCsv(req, res, next) {
       res.setHeader('Content-Type', 'text/csv');
       res.setHeader('Content-Disposition', 'attachment; filename="telemetry_export.csv"');
 
-      let csv = 'id,device_id,farm_id,plot_id,temperature_c,humidity_percent,battery_level,is_simulated,timestamp\n';
+      let csv = 'id,device_id,farm_id,plot_id,temperature_c,humidity_percent,soil_moisture_percent,raw_moisture_adc,is_simulated,timestamp\n';
       for (const r of rows) {
-        csv += `${r.id},${r.device_id},${r.farm_id},${r.plot_id},${r.temperature_c},${r.humidity_percent},${r.battery_level || ''},${r.is_simulated},"${r.timestamp}"\n`;
+        csv += `${r.id},${r.device_id},${r.farm_id},${r.plot_id},${r.temperature_c ?? ''},${r.humidity_percent ?? ''},${r.soil_moisture_percent ?? ''},${r.raw_moisture_adc ?? ''},${r.is_simulated},"${r.timestamp}"\n`;
       }
       return res.send(csv);
     }
