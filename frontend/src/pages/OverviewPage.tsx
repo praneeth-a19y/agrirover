@@ -447,20 +447,20 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                     </h4>
                     <span
                       className={`font-mono text-xs font-bold whitespace-nowrap ${
-                        (latest_scan.leaf_health_percent ?? (latest_scan.is_healthy ? 95 : 50)) >= 75
+                        (latest_scan.leaf_health_percent ?? (latest_scan.is_healthy ? 95 : 35)) >= 75
                           ? 'text-emerald-400'
-                          : (latest_scan.leaf_health_percent ?? 50) >= 45
+                          : (latest_scan.leaf_health_percent ?? 35) >= 45
                           ? 'text-amber-400'
                           : 'text-red-400'
                       }`}
                     >
                       {latest_scan.leaf_health_percent != null
-                        ? `${latest_scan.leaf_health_percent.toFixed(1)}% Good`
-                        : `${Math.round(latest_scan.confidence * 100)}% Conf.`}
+                        ? `${latest_scan.leaf_health_percent.toFixed(1)}%`
+                        : latest_scan.is_healthy ? 'Healthy' : 'Diseased'}
                     </span>
                   </div>
                   <p className="text-[11px] text-agri-muted mt-0.5">
-                    Plot: {latest_scan.plot_id || 'Plot 1'} | AI Conf: {Math.round(latest_scan.confidence * 100)}% | {new Date(latest_scan.timestamp).toLocaleTimeString()}
+                    Plot: {latest_scan.plot_id || 'Plot 1'} | {new Date(latest_scan.timestamp).toLocaleTimeString()}
                   </p>
                 </div>
 

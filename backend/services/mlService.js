@@ -216,61 +216,115 @@ function analyzeLeafPixelsNode(buffer, cropHint = '') {
   if (!decoded) return null;
 
   const { data, width, height } = decoded;
-  const totalPixels = width * height;
-  const step = Math.max(1, Math.floor(totalPixels / 25000));
+  const GRID = 64;
 
-  let sampled = 0;
+  // Downsample to 64x64 grid so we can detect enclosed necrotic lesion centers (e.g. frog-eye / septoria white-gray spots)
+  // Classification codes: 0 = neutral/white/bg, 1 = healthy green, 2 = mild yellow-green, 3 = chlorosis yellow, 4 = necrosis/dark/purple/brown
+  const grid = new Uint8Array(GRID * GRID);
+
+  for (let gy = 0; gy < GRID; gy++) {
+    const sy = Math.min(height - 1, Math.floor((gy + 0.5) * (height / GRID)));
+    for (let gx = 0; gx < GRID; gx++) {
+      const sx = Math.min(width - 1, Math.floor((gx + 0.5) * (width / GRID)));
+      const off = (sy * width + sx) * 4;
+      const r = data[off] / 255.0;
+      const g = data[off + 1] / 255.0;
+      const b = data[off + 2] / 255.0;
+
+      const maxC = Math.max(r, g, b);
+      const minC = Math.min(r, g, b);
+      const delta = maxC - minC;
+      const v = maxC;
+      const s = maxC > 0 ? delta / maxC : 0;
+
+      let h = 0;
+      if (delta > 1e-6) {
+        if (maxC === r) {
+          h = 60.0 * (((g - b) / delta) % 6.0);
+          if (h < 0) h += 360.0;
+        } else if (maxC === g) {
+          h = 60.0 * ((b - r) / delta + 2.0);
+        } else {
+          h = 60.0 * ((r - g) / delta + 4.0);
+        }
+      }
+
+      let code = 0;
+      if (s >= 0.12 && v >= 0.06) {
+        if (h >= 66.0 && h <= 165.0 && g >= r * 0.90 && g > b) {
+          code = 1; // Healthy green chlorophyll
+        } else if (h >= 50.0 && h < 66.0 && s >= 0.15 && v >= 0.16) {
+          code = 2; // Mildly stressed yellow-green
+        } else if (h >= 34.0 && h < 50.0 && s >= 0.16 && v >= 0.18) {
+          code = 3; // Yellow chlorosis
+        } else if (
+          (h >= 0.0 && h < 34.0 && s >= 0.14 && v >= 0.06 && v <= 0.88) ||
+          (h >= 270.0 && h <= 360.0 && s >= 0.09 && v >= 0.06 && v <= 0.78) ||
+          (r > g && g >= b && delta >= 0.025 && v >= 0.05 && v <= 0.36) ||
+          (v < 0.22 && s >= 0.08 && g <= r * 1.05)
+        ) {
+          code = 4; // Brown, rust, purplish-black lesion ring, or dark necrosis
+        }
+      } else if (v >= 0.04 && v <= 0.18) {
+        // Very dark interior shadow / black spot (re-evaluated below via enclosure)
+        code = 5;
+      }
+
+      grid[gy * GRID + gx] = code;
+    }
+  }
+
+  // Promote enclosed neutral/white/gray/very-dark spot centers (code 0 or 5) surrounded by leaf/lesion tissue in >= 3 cardinal directions
+  const finalGrid = new Uint8Array(grid);
+  for (let gy = 2; gy < GRID - 2; gy++) {
+    for (let gx = 2; gx < GRID - 2; gx++) {
+      const idx = gy * GRID + gx;
+      const c = grid[idx];
+      if (c !== 0 && c !== 5) continue;
+
+      let dirsWithFoliage = 0;
+      let hasLesionBorderNearby = false;
+
+      // Scan up, down, left, right up to 10 grid cells
+      const dirs = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+      for (const [dx, dy] of dirs) {
+        for (let step = 1; step <= 10; step++) {
+          const nx = gx + dx * step;
+          const ny = gy + dy * step;
+          if (nx < 0 || nx >= GRID || ny < 0 || ny >= GRID) break;
+          const nc = grid[ny * GRID + nx];
+          if (nc >= 1 && nc <= 4) {
+            dirsWithFoliage++;
+            if (nc === 4 && step <= 4) hasLesionBorderNearby = true;
+            break;
+          }
+        }
+      }
+
+      if (dirsWithFoliage >= 3 && (c === 5 || hasLesionBorderNearby)) {
+        finalGrid[idx] = 4; // Enclosed necrotic lesion center / dark spore center
+      }
+    }
+  }
+
   let healthyCount = 0;
   let mildCount = 0;
   let chlorosisCount = 0;
   let necrosisCount = 0;
 
-  for (let idx = 0; idx < totalPixels; idx += step) {
-    const off = idx * 4;
-    const r = data[off] / 255.0;
-    const g = data[off + 1] / 255.0;
-    const b = data[off + 2] / 255.0;
-    sampled++;
-
-    const maxC = Math.max(r, g, b);
-    const minC = Math.min(r, g, b);
-    const delta = maxC - minC;
-    const v = maxC;
-    const s = maxC > 0 ? delta / maxC : 0;
-
-    if (s < 0.12 || v < 0.06) continue; // Ignore neutral white/gray/black background
-
-    let h = 0;
-    if (delta > 1e-6) {
-      if (maxC === r) {
-        h = 60.0 * (((g - b) / delta) % 6.0);
-        if (h < 0) h += 360.0;
-      } else if (maxC === g) {
-        h = 60.0 * ((b - r) / delta + 2.0);
-      } else {
-        h = 60.0 * ((r - g) / delta + 4.0);
-      }
-    }
-
-    if (h >= 66.0 && h <= 165.0 && g >= r * 0.92 && g > b) {
-      healthyCount++;
-    } else if (h >= 50.0 && h < 66.0 && s >= 0.16 && v >= 0.18) {
-      mildCount++;
-    } else if (h >= 36.0 && h < 50.0 && s >= 0.18 && v >= 0.20) {
-      chlorosisCount++;
-    } else if (
-      (h >= 5.0 && h < 36.0 && s >= 0.15 && v >= 0.07 && v <= 0.85) ||
-      (h >= 340.0 && s >= 0.18 && v <= 0.65) ||
-      (r > g && g >= b && delta >= 0.03 && v >= 0.06 && v <= 0.35)
-    ) {
-      necrosisCount++;
-    }
+  for (let i = 0; i < finalGrid.length; i++) {
+    const c = finalGrid[i];
+    if (c === 1) healthyCount++;
+    else if (c === 2) mildCount++;
+    else if (c === 3) chlorosisCount++;
+    else if (c === 4) necrosisCount++;
   }
 
   const leafPixels = healthyCount + mildCount + chlorosisCount + necrosisCount;
-  const leafCoverage = sampled > 0 ? leafPixels / sampled : 0;
+  const sampled = GRID * GRID;
+  const leafCoverage = leafPixels / sampled;
 
-  if (leafPixels < 50 || leafCoverage < 0.03) {
+  if (leafPixels < 80 || leafCoverage < 0.03) {
     return {
       analyzed: true,
       leafDetected: false,
@@ -290,92 +344,139 @@ function analyzeLeafPixelsNode(buffer, cropHint = '') {
   const chlorosisRatio = chlorosisCount / leafPixels;
   const necrosisRatio = necrosisCount / leafPixels;
 
-  const rawHealth = healthyRatio * 100.0 + mildRatio * 65.0 + chlorosisRatio * 25.0;
-  const leafHealthPercent = Math.max(0, Math.min(100, Math.round(rawHealth * 10) / 10));
   const healthyTissuePercent = Math.round(healthyRatio * 1000) / 10;
   const chlorosisPercent = Math.round((mildRatio + chlorosisRatio) * 1000) / 10;
   const necrosisPercent = Math.round(necrosisRatio * 1000) / 10;
 
   const hint = (cropHint || 'tomato').toLowerCase();
   const totalYellowRatio = mildRatio + chlorosisRatio;
+
+  // Determine disease class first using lesion and yellowing ratios
   let predClass = 'Tomato___healthy';
   let conf = 0.90;
+  let isHealthyClass = true;
+  let severityLevel = 'Healthy';
 
   if (hint.includes('corn') || hint.includes('maize')) {
-    if (necrosisRatio > 0.10) {
+    if (necrosisRatio > 0.09) {
       predClass = 'Corn_(maize)___Common_rust_';
       conf = Math.min(0.96, 0.80 + necrosisRatio * 0.6);
-    } else if (totalYellowRatio > 0.18) {
+      isHealthyClass = false;
+      severityLevel = necrosisRatio > 0.16 ? 'Severe' : 'Moderate';
+    } else if (totalYellowRatio > 0.16) {
       predClass = 'Corn_(maize)___Northern_Leaf_Blight';
       conf = Math.min(0.94, 0.78 + totalYellowRatio * 0.45);
-    } else if (leafHealthPercent >= 80.0) {
-      predClass = 'Corn_(maize)___healthy';
-      conf = Math.min(0.98, 0.78 + (leafHealthPercent / 100.0) * 0.20);
-    } else {
+      isHealthyClass = false;
+      severityLevel = 'Moderate';
+    } else if (necrosisRatio > 0.035) {
       predClass = 'Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot';
-      conf = Math.min(0.91, 0.74 + (1.0 - leafHealthPercent / 100.0) * 0.35);
+      conf = Math.min(0.91, 0.76 + necrosisRatio * 0.5);
+      isHealthyClass = false;
+      severityLevel = 'Moderate';
+    } else {
+      predClass = 'Corn_(maize)___healthy';
+      conf = Math.min(0.98, 0.82 + healthyRatio * 0.16);
     }
   } else if (hint.includes('potato')) {
-    if (necrosisRatio > 0.12) {
+    if (necrosisRatio > 0.10) {
       predClass = 'Potato___Late_blight';
       conf = Math.min(0.96, 0.82 + necrosisRatio * 0.5);
-    } else if (necrosisRatio > 0.04 || totalYellowRatio > 0.16 || leafHealthPercent < 80.0) {
+      isHealthyClass = false;
+      severityLevel = 'Severe';
+    } else if (necrosisRatio > 0.035 || totalYellowRatio > 0.15) {
       predClass = 'Potato___Early_blight';
       conf = Math.min(0.94, 0.79 + (necrosisRatio + totalYellowRatio) * 0.4);
+      isHealthyClass = false;
+      severityLevel = 'Moderate';
     } else {
       predClass = 'Potato___healthy';
-      conf = Math.min(0.98, 0.78 + (leafHealthPercent / 100.0) * 0.20);
+      conf = Math.min(0.98, 0.82 + healthyRatio * 0.16);
     }
   } else if (hint.includes('apple')) {
-    if (necrosisRatio > 0.12) {
+    if (necrosisRatio > 0.10) {
       predClass = 'Apple___Black_rot';
       conf = Math.min(0.95, 0.80 + necrosisRatio * 0.5);
-    } else if (totalYellowRatio > 0.18) {
+      isHealthyClass = false;
+      severityLevel = 'Severe';
+    } else if (totalYellowRatio > 0.16) {
       predClass = 'Apple___Cedar_apple_rust';
       conf = Math.min(0.93, 0.78 + totalYellowRatio * 0.45);
-    } else if (necrosisRatio > 0.04 || leafHealthPercent < 80.0) {
+      isHealthyClass = false;
+      severityLevel = 'Moderate';
+    } else if (necrosisRatio > 0.035) {
       predClass = 'Apple___Apple_scab';
-      conf = Math.min(0.92, 0.76 + (1.0 - leafHealthPercent / 100.0) * 0.35);
+      conf = Math.min(0.92, 0.76 + necrosisRatio * 0.5);
+      isHealthyClass = false;
+      severityLevel = 'Moderate';
     } else {
       predClass = 'Apple___healthy';
-      conf = Math.min(0.98, 0.78 + (leafHealthPercent / 100.0) * 0.20);
+      conf = Math.min(0.98, 0.82 + healthyRatio * 0.16);
     }
   } else if (hint.includes('pepper')) {
-    if (necrosisRatio > 0.05 || totalYellowRatio > 0.18 || leafHealthPercent < 80.0) {
+    if (necrosisRatio > 0.04 || totalYellowRatio > 0.16) {
       predClass = 'Pepper,_bell___Bacterial_spot';
-      conf = Math.min(0.94, 0.77 + (1.0 - leafHealthPercent / 100.0) * 0.35);
+      conf = Math.min(0.94, 0.78 + (necrosisRatio + totalYellowRatio) * 0.4);
+      isHealthyClass = false;
+      severityLevel = necrosisRatio > 0.12 ? 'Severe' : 'Moderate';
     } else {
       predClass = 'Pepper,_bell___healthy';
-      conf = Math.min(0.98, 0.78 + (leafHealthPercent / 100.0) * 0.20);
+      conf = Math.min(0.98, 0.82 + healthyRatio * 0.16);
     }
   } else if (hint.includes('grape')) {
-    if (necrosisRatio > 0.10) {
+    if (necrosisRatio > 0.09) {
       predClass = 'Grape___Black_rot';
       conf = Math.min(0.95, 0.80 + necrosisRatio * 0.5);
-    } else if (totalYellowRatio > 0.16 || leafHealthPercent < 80.0) {
+      isHealthyClass = false;
+      severityLevel = 'Severe';
+    } else if (totalYellowRatio > 0.15 || necrosisRatio > 0.035) {
       predClass = 'Grape___Esca_(Black_Measles)';
-      conf = Math.min(0.92, 0.76 + (1.0 - leafHealthPercent / 100.0) * 0.35);
+      conf = Math.min(0.92, 0.76 + (necrosisRatio + totalYellowRatio) * 0.4);
+      isHealthyClass = false;
+      severityLevel = 'Moderate';
     } else {
       predClass = 'Grape___healthy';
-      conf = Math.min(0.98, 0.78 + (leafHealthPercent / 100.0) * 0.20);
+      conf = Math.min(0.98, 0.82 + healthyRatio * 0.16);
     }
   } else {
-    if (necrosisRatio > 0.14) {
+    if (necrosisRatio > 0.11) {
       predClass = 'Tomato___Late_blight';
       conf = Math.min(0.97, 0.82 + necrosisRatio * 0.45);
-    } else if (necrosisRatio > 0.045 || (leafHealthPercent < 78.0 && necrosisRatio >= 0.02)) {
+      isHealthyClass = false;
+      severityLevel = 'Severe';
+    } else if (necrosisRatio > 0.04) {
       predClass = 'Tomato___Early_blight';
-      conf = Math.min(0.95, 0.78 + (necrosisRatio * 0.6 + (1.0 - leafHealthPercent / 100.0) * 0.2));
-    } else if (totalYellowRatio > 0.14) {
+      conf = Math.min(0.95, 0.79 + necrosisRatio * 0.55);
+      isHealthyClass = false;
+      severityLevel = 'Moderate';
+    } else if (chlorosisRatio > 0.12 || totalYellowRatio > 0.22) {
       predClass = 'Tomato___Tomato_Yellow_Leaf_Curl_Virus';
       conf = Math.min(0.94, 0.77 + totalYellowRatio * 0.4);
-    } else if (leafHealthPercent >= 80.0) {
+      isHealthyClass = false;
+      severityLevel = 'Severe';
+    } else if (healthyRatio >= 0.82 && necrosisRatio < 0.035) {
       predClass = 'Tomato___healthy';
-      conf = Math.min(0.98, 0.78 + (leafHealthPercent / 100.0) * 0.20);
+      conf = Math.min(0.98, 0.82 + healthyRatio * 0.16);
     } else {
       predClass = 'Tomato___Leaf_Mold';
-      conf = Math.min(0.90, 0.74 + (1.0 - leafHealthPercent / 100.0) * 0.3);
+      conf = Math.min(0.90, 0.76 + totalYellowRatio * 0.35);
+      isHealthyClass = false;
+      severityLevel = 'Moderate';
     }
+  }
+
+  // Compute agronomy-calibrated Leaf Health Score ("how good the leaf is"):
+  // Accounts for both healthy chlorophyll ratio AND vascular/necrotic disease impact
+  const baseAreaScore = healthyRatio * 100.0 + mildRatio * 45.0 + chlorosisRatio * 15.0;
+  const diseaseImpactPenalty = necrosisRatio * 100.0 * 1.6 + chlorosisRatio * 100.0 * 0.35;
+  let leafHealthPercent = baseAreaScore - diseaseImpactPenalty;
+
+  if (!isHealthyClass) {
+    const severityCap = severityLevel === 'Severe' ? 42.0 : 64.0;
+    leafHealthPercent = Math.min(leafHealthPercent, severityCap);
+  }
+  leafHealthPercent = Math.max(5.0, Math.min(100.0, Math.round(leafHealthPercent * 10) / 10));
+  if (isHealthyClass && necrosisRatio < 0.02 && healthyRatio > 0.90) {
+    leafHealthPercent = Math.max(leafHealthPercent, Math.round(healthyRatio * 1000) / 10);
   }
 
   return {
@@ -457,10 +558,16 @@ function diagnoseLeafImage(imageFile, metadata = {}) {
     inferenceEngine = 'Image Decode Unavailable';
   }
 
-  const leafHealthPercent =
+  // Ensure Keras model predictions ALSO respect disease severity in Leaf Health Score
+  let leafHealthPercent =
     nodeMetrics?.leafHealthPercent ??
     pyResult?.leaf_health_percent ??
-    (predictedClass.toLowerCase().includes('healthy') ? 95.0 : 50.0);
+    (predictedClass.toLowerCase().includes('healthy') ? 95.0 : 40.0);
+  const agronomicCheck = getCropKnowledge(predictedClass);
+  if (!agronomicCheck.is_healthy) {
+    const cap = agronomicCheck.severity === 'Severe' ? 42.0 : 64.0;
+    leafHealthPercent = Math.min(leafHealthPercent, cap);
+  }
   const healthyTissuePercent = nodeMetrics?.healthyTissuePercent ?? pyResult?.healthy_tissue_percent ?? null;
   const chlorosisPercent = nodeMetrics?.chlorosisPercent ?? pyResult?.chlorosis_percent ?? null;
   const necrosisPercent = nodeMetrics?.necrosisPercent ?? pyResult?.necrosis_percent ?? null;

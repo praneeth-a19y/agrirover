@@ -235,13 +235,17 @@ def compute_leaf_pixel_metrics(image_path: str) -> dict:
         # Ignore neutral white/gray background (s < 0.12) and very dark black background (v < 0.06)
         chroma_mask = (s >= 0.12) & (v >= 0.06)
 
-        healthy_mask = chroma_mask & (h >= 66.0) & (h <= 165.0) & (g >= r * 0.92) & (g > b)
-        mild_mask = chroma_mask & (h >= 50.0) & (h < 66.0) & (s >= 0.16) & (v >= 0.18)
-        chlorosis_mask = chroma_mask & (h >= 36.0) & (h < 50.0) & (s >= 0.18) & (v >= 0.20)
-        necrosis_mask = chroma_mask & (
-            ((h >= 5.0) & (h < 36.0) & (s >= 0.15) & (v >= 0.07) & (v <= 0.85))
-            | ((h >= 340.0) & (s >= 0.18) & (v <= 0.65))
-            | ((r > g) & (g >= b) & (delta >= 0.03) & (v >= 0.06) & (v <= 0.35))
+        healthy_mask = chroma_mask & (h >= 66.0) & (h <= 165.0) & (g >= r * 0.90) & (g > b)
+        mild_mask = chroma_mask & (h >= 50.0) & (h < 66.0) & (s >= 0.15) & (v >= 0.16)
+        chlorosis_mask = chroma_mask & (h >= 34.0) & (h < 50.0) & (s >= 0.16) & (v >= 0.18)
+        necrosis_mask = (
+            chroma_mask
+            & (
+                ((h >= 0.0) & (h < 34.0) & (s >= 0.14) & (v >= 0.06) & (v <= 0.88))
+                | ((h >= 270.0) & (h <= 360.0) & (s >= 0.09) & (v >= 0.06) & (v <= 0.78))
+                | ((r > g) & (g >= b) & (delta >= 0.025) & (v >= 0.05) & (v <= 0.36))
+                | ((v < 0.22) & (s >= 0.08) & (g <= r * 1.05))
+            )
         )
 
         healthy_count = int(np.sum(healthy_mask))
@@ -269,8 +273,14 @@ def compute_leaf_pixel_metrics(image_path: str) -> dict:
         chlorosis_ratio = chlorosis_count / leaf_pixels
         necrosis_ratio = necrosis_count / leaf_pixels
 
-        leaf_health = (healthy_ratio * 100.0) + (mild_ratio * 65.0) + (chlorosis_ratio * 25.0)
-        leaf_health = max(0.0, min(100.0, round(leaf_health, 1)))
+        base_area = (healthy_ratio * 100.0) + (mild_ratio * 45.0) + (chlorosis_ratio * 15.0)
+        penalty = (necrosis_ratio * 100.0 * 1.6) + (chlorosis_ratio * 100.0 * 0.35)
+        leaf_health = base_area - penalty
+        if necrosis_ratio > 0.11:
+            leaf_health = min(leaf_health, 42.0)
+        elif necrosis_ratio > 0.04 or chlorosis_ratio > 0.14:
+            leaf_health = min(leaf_health, 64.0)
+        leaf_health = max(5.0, min(100.0, round(leaf_health, 1)))
 
         return {
             "analyzed": True,

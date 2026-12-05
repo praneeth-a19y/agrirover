@@ -171,8 +171,8 @@ export const ScanHistoryPage: React.FC = () => {
               </div>
               <div className="absolute bottom-2 left-2 text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/70 text-agri-offwhite">
                 {scan.leaf_health_percent != null
-                  ? `${Math.round(scan.leaf_health_percent)}% Good | ${Math.round(scan.confidence * 100)}% Conf`
-                  : `${Math.round(scan.confidence * 100)}% Conf`}
+                  ? `Score: ${Math.round(scan.leaf_health_percent)}%`
+                  : scan.is_healthy ? 'Healthy' : 'Diseased'}
               </div>
             </div>
 
@@ -237,13 +237,14 @@ export const ScanHistoryPage: React.FC = () => {
                 className="w-full h-full object-contain"
               />
               <div className="absolute top-3 right-3 flex gap-2">
-                {activeScanDetail.leafHealthPercent != null && (
-                  <span className="px-3 py-1 rounded-full text-xs font-mono font-bold bg-black/70 text-emerald-300 border border-emerald-500/40">
-                    {activeScanDetail.leafHealthPercent.toFixed(1)}% Leaf Good
-                  </span>
-                )}
-                <span className="px-3 py-1 rounded-full text-xs font-mono font-bold bg-black/70 text-agri-lime border border-agri-lime/40">
-                  {(activeScanDetail.confidence * 100).toFixed(1)}% Confidence
+                <span className={`px-3 py-1 rounded-full text-xs font-mono font-bold bg-black/70 border ${
+                  (activeScanDetail.leafHealthPercent ?? (activeScanDetail.is_healthy ? 95 : 35)) >= 75
+                    ? 'text-emerald-300 border-emerald-500/40'
+                    : (activeScanDetail.leafHealthPercent ?? 35) >= 45
+                    ? 'text-amber-300 border-amber-500/40'
+                    : 'text-red-300 border-red-500/40'
+                }`}>
+                  Leaf Score: {(activeScanDetail.leafHealthPercent ?? (activeScanDetail.is_healthy ? 95 : 35)).toFixed(1)}%
                 </span>
               </div>
             </div>

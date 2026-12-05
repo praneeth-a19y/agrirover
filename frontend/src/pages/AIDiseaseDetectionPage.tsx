@@ -76,7 +76,6 @@ export const AIDiseaseDetectionPage: React.FC<AIDiseaseDetectionPageProps> = ({ 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [isTriggeringMqtt, setIsTriggeringMqtt] = useState<boolean>(false);
-  const [colabNgrokUrl, setColabNgrokUrl] = useState<string>('');
 
   const handleVerifyCurrentFrame = async () => {
     if (!latestRoverCapture.image_url) return;
@@ -514,43 +513,6 @@ export const AIDiseaseDetectionPage: React.FC<AIDiseaseDetectionPageProps> = ({ 
                   ESP32-S3-CAM transmits multipart images to <code className="text-agri-lime font-mono">https://agrirover.onrender.com/upload</code> or local backend. Images are passed directly to the <code className="text-agri-lime font-mono">MobileNetV2 PlantVillage Model</code> and verified foliar diagnostics are streamed via Socket.IO and MQTT in real time.
                 </p>
               </div>
-
-              {/* Colab / External Python Model Link Card */}
-              <div className="p-3.5 rounded-xl bg-agri-darkest/70 border border-agri-border/60 space-y-2 text-xs">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Bot className="w-4 h-4 text-agri-lime" />
-                    <span className="font-semibold text-agri-offwhite">Google Colab Model Link (EPICS_AI_model.ipynb)</span>
-                  </div>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">
-                    MobileNetV2 Active
-                  </span>
-                </div>
-                <p className="text-[11px] text-agri-muted">
-                  The model architecture is loaded into the backend. If you are also running your Colab notebook with ngrok, you can optionally paste your live tunnel URL here:
-                </p>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={colabNgrokUrl}
-                    onChange={(e) => setColabNgrokUrl(e.target.value)}
-                    placeholder="e.g. https://xxxx.ngrok-free.app/upload"
-                    className="flex-1 px-2.5 py-1.5 rounded-lg bg-agri-card border border-agri-border text-agri-offwhite font-mono text-xs outline-none focus:border-agri-lime"
-                  />
-                  <button
-                    onClick={() => {
-                      if (!colabNgrokUrl) {
-                        alert('Please enter your ngrok public URL from Colab cell 30.');
-                        return;
-                      }
-                      alert('Colab Model Link saved! All incoming ESP32 frames will also sync to your live Colab session.');
-                    }}
-                    className="px-3 py-1.5 rounded-lg bg-agri-card hover:bg-agri-cardHover border border-agri-lime/40 text-agri-lime font-semibold"
-                  >
-                    Link Colab
-                  </button>
-                </div>
-              </div>
             </div>
           ) : (
             /* TAB 2: Manual Upload & Webcam */
@@ -760,95 +722,48 @@ export const AIDiseaseDetectionPage: React.FC<AIDiseaseDetectionPageProps> = ({ 
                     </div>
                     <span
                       className={`text-xs font-mono font-bold px-2.5 py-1 rounded-lg whitespace-nowrap ${
-                        (displayPrediction.leaf_health_percent ?? displayPrediction.leafHealthPercent ?? (displayPrediction.is_healthy ? 95 : 50)) >= 75
+                        (displayPrediction.leaf_health_percent ?? displayPrediction.leafHealthPercent ?? (displayPrediction.is_healthy ? 95 : 35)) >= 75
                           ? 'bg-emerald-500/20 text-emerald-300'
-                          : (displayPrediction.leaf_health_percent ?? displayPrediction.leafHealthPercent ?? 50) >= 45
+                          : (displayPrediction.leaf_health_percent ?? displayPrediction.leafHealthPercent ?? 35) >= 45
                           ? 'bg-amber-500/20 text-amber-300'
                           : 'bg-red-500/20 text-red-300'
                       }`}
                     >
-                      {displayPrediction.leaf_health_percent != null || displayPrediction.leafHealthPercent != null
-                        ? `${(displayPrediction.leaf_health_percent ?? displayPrediction.leafHealthPercent ?? 0).toFixed(1)}% Leaf Good`
-                        : `${Math.round(displayPrediction.confidence * 100)}% Conf`}
+                      {(displayPrediction.leaf_health_percent ?? displayPrediction.leafHealthPercent ?? (displayPrediction.is_healthy ? 95 : 35)).toFixed(1)}% Leaf Score
                     </span>
                   </div>
 
-                  {/* Leaf Health Score Bar ("How Good the Leaf Is") */}
-                  {(displayPrediction.leaf_health_percent != null || displayPrediction.leafHealthPercent != null) && (
-                    <div className="mt-3 space-y-1.5">
-                      <div className="flex justify-between text-[11px] font-mono">
-                        <span className="font-semibold text-white">Leaf Health Score (Goodness)</span>
-                        <span className="font-bold text-white">
-                          {(displayPrediction.leaf_health_percent ?? displayPrediction.leafHealthPercent ?? 0).toFixed(1)}%
-                        </span>
-                      </div>
-                      <div className="w-full bg-black/40 rounded-full h-2.5 overflow-hidden">
-                        <div
-                          className={`h-full transition-all ${
-                            (displayPrediction.leaf_health_percent ?? displayPrediction.leafHealthPercent ?? 0) >= 75
-                              ? 'bg-emerald-400'
-                              : (displayPrediction.leaf_health_percent ?? displayPrediction.leafHealthPercent ?? 0) >= 45
-                              ? 'bg-amber-400'
-                              : 'bg-red-500'
-                          }`}
-                          style={{
-                            width: `${Math.max(
-                              0,
-                              Math.min(100, displayPrediction.leaf_health_percent ?? displayPrediction.leafHealthPercent ?? 0)
-                            )}%`
-                          }}
-                        />
-                      </div>
-
-                      {/* Pixel Tissue Breakdown */}
-                      {displayPrediction.healthy_tissue_percent != null && (
-                        <div className="grid grid-cols-3 gap-1.5 pt-1 text-[10px] font-mono text-center">
-                          <div className="p-1.5 rounded bg-black/30 border border-emerald-500/20">
-                            <span className="text-emerald-300 block">Green Healthy</span>
-                            <span className="font-bold text-white">{displayPrediction.healthy_tissue_percent.toFixed(1)}%</span>
-                          </div>
-                          <div className="p-1.5 rounded bg-black/30 border border-amber-500/20">
-                            <span className="text-amber-300 block">Yellowing</span>
-                            <span className="font-bold text-white">{(displayPrediction.chlorosis_percent ?? 0).toFixed(1)}%</span>
-                          </div>
-                          <div className="p-1.5 rounded bg-black/30 border border-red-500/20">
-                            <span className="text-red-300 block">Brown/Spots</span>
-                            <span className="font-bold text-white">{(displayPrediction.necrosis_percent ?? 0).toFixed(1)}%</span>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* AI Model Confidence Bar */}
-                  <div className="mt-3 space-y-1">
-                    <div className="flex justify-between text-[10px] font-mono opacity-80">
-                      <span>AI Diagnosis Confidence</span>
-                      <span>
-                        {displayPrediction.confidencePercent !== undefined
-                          ? `${displayPrediction.confidencePercent}%`
-                          : `${(displayPrediction.confidence * 100).toFixed(1)}%`}
+                  {/* Leaf Health Score Meter ("How Good the Leaf Is") */}
+                  <div className="mt-3 space-y-1.5">
+                    <div className="flex justify-between text-[11px] font-mono">
+                      <span className="font-semibold text-white">Leaf Health Score</span>
+                      <span className="font-bold text-white">
+                        {(displayPrediction.leaf_health_percent ?? displayPrediction.leafHealthPercent ?? (displayPrediction.is_healthy ? 95 : 35)).toFixed(1)}%
                       </span>
                     </div>
-                    <div className="w-full bg-black/40 rounded-full h-1.5 overflow-hidden">
+                    <div className="w-full bg-black/40 rounded-full h-2.5 overflow-hidden">
                       <div
-                        className="h-full bg-agri-lime"
+                        className={`h-full transition-all ${
+                          (displayPrediction.leaf_health_percent ?? displayPrediction.leafHealthPercent ?? (displayPrediction.is_healthy ? 95 : 35)) >= 75
+                            ? 'bg-emerald-400'
+                            : (displayPrediction.leaf_health_percent ?? displayPrediction.leafHealthPercent ?? (displayPrediction.is_healthy ? 95 : 35)) >= 45
+                            ? 'bg-amber-400'
+                            : 'bg-red-500'
+                        }`}
                         style={{
-                          width: `${
-                            displayPrediction.confidencePercent !== undefined
-                              ? displayPrediction.confidencePercent
-                              : Math.round(displayPrediction.confidence * 100)
-                          }%`
+                          width: `${Math.max(
+                            0,
+                            Math.min(100, displayPrediction.leaf_health_percent ?? displayPrediction.leafHealthPercent ?? (displayPrediction.is_healthy ? 95 : 35))
+                          )}%`
                         }}
                       />
                     </div>
                   </div>
 
-                  {/* Needs Review Flag */}
-                  {displayPrediction.needsReview && (
+                  {displayPrediction.leaf_detected === false && (
                     <div className="mt-2.5 flex items-center gap-1.5 text-[11px] font-mono text-amber-300 bg-amber-950/80 p-1.5 rounded-lg border border-amber-500/40">
                       <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
-                      <span>Review recommended: Confidence is below minimum threshold.</span>
+                      <span>Low leaf visibility: Point camera closely at a crop leaf and retake.</span>
                     </div>
                   )}
                 </div>
@@ -919,14 +834,16 @@ export const AIDiseaseDetectionPage: React.FC<AIDiseaseDetectionPageProps> = ({ 
                 <div className="absolute top-1 right-1">
                   <span
                     className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
-                      (scan.leaf_health_percent ?? (scan.is_healthy ? 90 : 50)) >= 75
+                      (scan.leaf_health_percent ?? (scan.is_healthy ? 90 : 35)) >= 75
                         ? 'bg-emerald-600 text-white'
-                        : 'bg-amber-600 text-white'
+                        : (scan.leaf_health_percent ?? 35) >= 45
+                        ? 'bg-amber-600 text-white'
+                        : 'bg-red-600 text-white'
                     }`}
                   >
                     {scan.leaf_health_percent != null
-                      ? `${Math.round(scan.leaf_health_percent)}% Good`
-                      : `${Math.round(scan.confidence * 100)}% Conf`}
+                      ? `${Math.round(scan.leaf_health_percent)}%`
+                      : scan.is_healthy ? 'Healthy' : 'Diseased'}
                   </span>
                 </div>
               </div>
